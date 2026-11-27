@@ -33,7 +33,7 @@ except ImportError:
 from baseline.predict import main as baseline_predict
 # experiments uses package-relative imports, also when this server is a script.
 from helper_tool.experiments import run_experiment
-from helper_tool import agent_jobs, batch_runs
+from helper_tool import agent_jobs, batch_runs, demo_jobs
 from helper_tool.comparison import list_experiments
 from Solution.triage.io import file_sha256
 
@@ -187,6 +187,11 @@ class Handler(BaseHTTPRequestHandler):
                 job_id = parse_qs(url.query).get("id", [None])[0]
                 self.respond(agent_jobs.get_job(job_id) if job_id else
                              {"jobs": agent_jobs.list_jobs(), "availability": agent_jobs.availability()})
+            elif url.path == "/api/demos":
+                job_id = parse_qs(url.query).get("id", [None])[0]
+                self.respond(demo_jobs.get_job(job_id) if job_id else
+                             {"catalog": demo_jobs.catalog(), "jobs": demo_jobs.list_jobs(),
+                              "llm_ready": demo_jobs.llm_ready()})
             elif url.path == "/api/agent/report":
                 job_id = parse_qs(url.query).get("id", [None])[0]
                 folder = agent_jobs.directory(job_id)
@@ -229,7 +234,8 @@ class Handler(BaseHTTPRequestHandler):
     def handle_post(self):
         if not self.local_request():
             return
-        if self.path not in ("/api/evaluate", "/api/run", "/api/run-all", "/api/training", "/api/agent/jobs"):
+        if self.path not in ("/api/evaluate", "/api/run", "/api/run-all", "/api/training", "/api/agent/jobs",
+                             "/api/demos"):
             self.respond({"error": "找不到操作"}, 404)
             return
         try:
@@ -245,6 +251,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(training_action("start_job", payload), 202)
             elif self.path == "/api/agent/jobs":
                 self.respond(agent_jobs.start_job(payload), 202)
+            elif self.path == "/api/demos":
+                self.respond(demo_jobs.start_job(payload), 202)
             elif self.path == "/api/run-all":
                 self.respond(batch_runs.start_job(payload, RUNS, self.server.operation_lock), 202)
             else:

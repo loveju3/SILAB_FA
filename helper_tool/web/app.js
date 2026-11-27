@@ -10,7 +10,7 @@ function formatValue(value){return esc(valueText(value));}
 function scoreText(summary){return `加權總分 ${summary.total.toFixed(6)} · 分類 macro-F1 ${summary.metrics.category.toFixed(6)}`;}
 function message(id, text, error=false){const el=$(id);el.textContent=text;el.hidden=!text;el.classList.toggle('error',error);}
 async function api(url, options){let response;try{response=await fetch(url, options);}catch{throw new Error('無法連線到本機工具。請確認啟動工具的視窗仍開啟。');}const data=await response.json();if(!response.ok)throw new Error(data.error || '操作失敗');return data;}
-function navigate(page){document.querySelectorAll('.page').forEach(el=>el.hidden=el.id!==`page-${page}`);document.querySelectorAll('.nav').forEach(el=>{el.classList.toggle('active',el.dataset.page===page);el.setAttribute('aria-current',el.dataset.page===page?'page':'false');});$('breadcrumb').textContent=({lookup:'工單查詢',agent:'智慧問答 Agent',training:'模型訓練'})[page]||'評分分析';history.replaceState(null,'',`#${page}`);if(page==='agent')refreshAgent();else clearTimeout(agentTimer);if(page==='training')refreshTraining();else clearTimeout(trainingTimer);if(page==='evaluate'){refreshExperiments();refreshBatchModels();}}
+function navigate(page){document.querySelectorAll('.page').forEach(el=>el.hidden=el.id!==`page-${page}`);document.querySelectorAll('.nav').forEach(el=>{el.classList.toggle('active',el.dataset.page===page);el.setAttribute('aria-current',el.dataset.page===page?'page':'false');});$('breadcrumb').textContent=({lookup:'工單查詢',agent:'智慧問答 Agent',training:'模型訓練',demos:'設計試跑'})[page]||'評分分析';history.replaceState(null,'',`#${page}`);if(page==='agent')refreshAgent();else clearTimeout(agentTimer);if(page==='training')refreshTraining();else clearTimeout(trainingTimer);if(page==='demos')refreshDemos();else clearTimeout(demoTimer);if(page==='evaluate'){refreshExperiments();refreshBatchModels();}}
 document.querySelectorAll('.nav').forEach(el=>el.addEventListener('click',()=>navigate(el.dataset.page)));
 function setFile(file){if(!file)return;state.predictionFile=file;$('file-label').textContent=file.name;$('file-hint').textContent=`${(file.size/1024).toFixed(1)} KB · 已選取，按「開始評分」`;$('evaluation-status').hidden=true;}
 $('prediction-file').addEventListener('change',e=>setFile(e.target.files[0]));
@@ -424,4 +424,78 @@ $('comparison-select').addEventListener('click',()=>{filteredExperiments().forEa
 $('comparison-clear').addEventListener('click',()=>{comparisonSelected.clear();renderExperimentComparison();});
 refreshExperiments();
 
-if(['agent','lookup','evaluate','training'].includes(location.hash.slice(1)))navigate(location.hash.slice(1));
+
+// 設計試跑：執行 Solution/tests/demos 的試跑程式，依 log 的「=== 段落 ===」分區呈現。
+let demoTimer=null, demoCatalog=[], demoStarting=false;
+const demoStates={queued:'等待中',running:'執行中',completed:'完成',failed:'失敗',interrupted:'已中斷'};
+function parseDemoLog(text){
+  const notes=[],sections=[];let current=null;
+  for(const line of String(text||'').split('\n')){
+    const heading=line.match(/^=== (.*) ===$/);
+    if(heading){current={title:heading[1],lines:[]};sections.push(current);continue;}
+    if(!current){if(line.trim())notes.push(line);continue;}
+    current.lines.push(line);
+  }
+  sections.forEach(s=>{while(s.lines.length&&!s.lines[s.lines.length-1].trim())s.lines.pop();});
+  return {notes,sections};
+}
+function demoLine(line){return esc(line).replace(/✓/g,'<span class="demo-ok">✓</span>').replace(/✗/g,'<span class="demo-bad">✗</span>').replace(/\b(True)\b/g,'<span class="demo-ok">$1</span>').replace(/(不通過)/g,'<span class="demo-bad">$1</span>');}
+function demoRunHtml(run){
+  const parsed=parseDemoLog(run.log);
+  const seconds=typeof run.seconds==='number'?` · ${run.seconds.toFixed(1)} 秒`:'';
+  const exit=run.exit_code===null||run.exit_code===undefined?'':` · exit ${run.exit_code}`;
+  const notes=parsed.notes.map(n=>`<p class="${n.startsWith('[略過]')||n.startsWith('[逾時]')||/Error|Traceback/.test(n)?'demo-bad':''}">${esc(n)}</p>`).join('');
+  const sections=parsed.sections.map((s,i)=>`<details class="demo-section" ${i<6?'open':''}><summary>${esc(s.title)}</summary><pre>${s.lines.map(demoLine).join('\n')}</pre></details>`).join('');
+  const empty=run.state==='queued'?'<p class="muted">等待前面的試跑完成。</p>':run.state==='running'&&!run.log?'<p class="muted">執行中，log 會隨時更新…</p>':'';
+  return `<section class="panel demo-run"><div class="demo-run-head"><h2>${esc(run.section)}. ${esc(run.title)}</h2><span class="pill ${run.state==='completed'?'correct':''}">${esc(demoStates[run.state]||run.state)}${esc(seconds)}${esc(exit)}</span></div><code class="demo-command">${esc(run.command)}</code>${notes?`<div class="demo-notes">${notes}</div>`:''}${sections}${empty}${run.log_truncated?'<p class="detail-note">log 過長，只顯示最後 256 KB。</p>':''}<details class="raw-json"><summary>原始 log</summary><pre>${esc(run.log||'')}</pre></details></section>`;
+}
+function renderDemoJob(job){
+  $('demo-empty').hidden=true;
+  $('demo-results').innerHTML=job.runs.map(demoRunHtml).join('');
+  message('demo-status',`${demoStates[job.state]||job.state} · ${job.message} · 紀錄 ${job.job_id}`,['failed','interrupted'].includes(job.state));
+}
+function demoSelected(){return demoCatalog.find(d=>d.id===$('demo-id').value);}
+function renderDemoOptions(){
+  const demo=demoSelected();if(!demo)return;
+  $('demo-method').innerHTML=demo.methods.length?demo.methods.map(m=>`<option value="${esc(m.value)}">${esc(m.label)}</option>`).join(''):'<option value="">（此試跑不切換方法）</option>';
+  $('demo-method').disabled=!demo.methods.length;
+  $('demo-llm').disabled=!demo.llm||!demoCatalog.llmReady;if($('demo-llm').disabled)$('demo-llm').checked=false;
+  $('demo-info').innerHTML=`<strong>對應第 ${esc(demo.section)} 段</strong> · <code>${esc(demo.file)}</code><br>${esc(demo.summary)}${demo.focus?`<pre>${esc(demo.focus)}</pre>`:''}${demo.llm&&!demoCatalog.llmReady?'<p class="detail-note">本機沒有 Qwen 模型或 llama-server，LLM 選項停用（python3 install.py --with-agent）。</p>':''}`;
+}
+async function refreshDemos(preferred){
+  clearTimeout(demoTimer);
+  let running=false;
+  try{
+    const data=await api('/api/demos');
+    if(!demoCatalog.length){
+      demoCatalog=data.catalog;
+      $('demo-id').innerHTML=data.catalog.map(d=>`<option value="${esc(d.id)}" ${d.available?'':'disabled'}>${esc(d.section)}. ${esc(d.title)}</option>`).join('');
+    }
+    demoCatalog.llmReady=data.llm_ready;renderDemoOptions();
+    const selected=preferred||$('demo-jobs').value||data.jobs[0]?.job_id;
+    $('demo-jobs').innerHTML=data.jobs.length?data.jobs.map(j=>`<option value="${esc(j.job_id)}">${esc(j.job_id)} · ${esc(j.demos.length>1?`全部 ${j.demos.length} 個`:(demoCatalog.find(d=>d.id===j.demos[0])?.title||j.demos[0]))} · ${esc(demoStates[j.state]||j.state)}</option>`).join(''):'<option value="">尚無試跑紀錄</option>';
+    if(data.jobs.some(j=>j.job_id===selected))$('demo-jobs').value=selected;
+    running=data.jobs.some(j=>['queued','running'].includes(j.state));
+    $('demo-start').disabled=$('demo-start-all').disabled=demoStarting||running;
+    if($('demo-jobs').value){const job=await api(`/api/demos?id=${encodeURIComponent($('demo-jobs').value)}`);renderDemoJob(job);running=running||['queued','running'].includes(job.state);}
+  }catch(error){message('demo-status',error.message,true);}
+  if(!$('page-demos').hidden&&running)demoTimer=setTimeout(()=>refreshDemos(),1000);
+}
+async function startDemo(payload){
+  demoStarting=true;$('demo-start').disabled=$('demo-start-all').disabled=true;
+  try{const job=await api('/api/demos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});await refreshDemos(job.job_id);}
+  catch(error){message('demo-status',error.message,true);}
+  finally{demoStarting=false;}
+}
+$('demo-id').addEventListener('change',renderDemoOptions);
+$('demo-form').addEventListener('submit',event=>{
+  event.preventDefault();
+  const payload={demos:[$('demo-id').value],llm:$('demo-llm').checked};
+  const ticket=$('demo-ticket').value.trim();if(ticket)payload.ticket=ticket;
+  if(!$('demo-method').disabled&&$('demo-method').value)payload.method=$('demo-method').value;
+  startDemo(payload);
+});
+$('demo-start-all').addEventListener('click',()=>startDemo({demos:demoCatalog.filter(d=>d.available).map(d=>d.id)}));
+$('demo-refresh').addEventListener('click',()=>refreshDemos());
+$('demo-jobs').addEventListener('change',()=>refreshDemos($('demo-jobs').value));
+if(['agent','lookup','evaluate','training','demos'].includes(location.hash.slice(1)))navigate(location.hash.slice(1));

@@ -8,7 +8,7 @@
   <aside class="sidebar">
     <a class="brand" href="/" aria-label="SILAB 首頁"><span class="brand-icon">S<span> /</span></span><span>SILAB<span class="brand-sub">DEVELOPMENT LAB</span></span></a>
     <div class="nav-label">開發工作台</div>
-    <nav aria-label="主要導覽"><button class="nav active" data-page="evaluate"><span>◫</span> 評分分析 <small>01</small></button><button class="nav" data-page="lookup"><span>⌕</span> 工單查詢 <small>02</small></button><button class="nav" data-page="training"><span>↗</span> 模型訓練 <small>03</small></button><button class="nav" data-page="agent"><span>◇</span> 問答 Agent <small>03</small></button></nav>
+    <nav aria-label="主要導覽"><button class="nav active" data-page="evaluate"><span>◫</span> 評分分析 <small>01</small></button><button class="nav" data-page="lookup"><span>⌕</span> 工單查詢 <small>02</small></button><button class="nav" data-page="training"><span>↗</span> 模型訓練 <small>03</small></button><button class="nav" data-page="agent"><span>◇</span> 問答 Agent <small>03</small></button><button class="nav" data-page="demos"><span>▷</span> 設計試跑 <small>04</small></button></nav>
     <div class="sidebar-bottom"><span class="status-dot"></span> 本機離線工具<p>從分數找到問題，<br>從原文理解問題。</p><span class="version">HELPER TOOLS / v1.0</span></div>
   </aside>
   <main>
@@ -118,6 +118,26 @@
         <section class="panel agent-cases"><div class="section-title"><h2>逐題結果與耗時</h2><span class="muted">執行期間逐題更新</span></div><div class="table-scroll"><table class="compare-table agent-table"><thead><tr><th>題目</th><th>結果</th><th>預期答案</th><th>實際答案</th><th>測試時間</th></tr></thead><tbody id="agent-rows"></tbody></table></div></section>
       </div>
       <div id="agent-empty" class="empty panel"><div class="empty-graphic">◇</div><h2>選擇測試，開始驗證問答</h2><p>執行後顯示總耗時、每題結果、預期答案與設計理由。<br>重新整理頁面後，仍可選取本機保存的紀錄。</p></div>
+    </section>
+    <section id="page-demos" class="page" hidden aria-labelledby="demos-title">
+      <div class="page-heading"><div><div class="eyebrow">DESIGN WALKTHROUGH · HISTORY ONLY</div><h1 id="demos-title">每個設計，用一張真實工單跑給你看<span>。</span></h1><p>對應面試準備文件「專案技術與設計重點」的 8 段；每個試跑從 history 挑一張代表性工單，印出能說明該段重點的 log。</p></div></div>
+      <section class="panel demo-setup" aria-label="試跑設定">
+        <div class="section-title"><h2>選擇試跑</h2><span class="tag">只讀 history · 不讀 dev</span></div>
+        <form id="demo-form">
+          <div class="demo-controls">
+            <div class="form-control"><label for="demo-id">試跑項目</label><select id="demo-id"></select></div>
+            <div class="form-control"><label for="demo-ticket">指定工單（選填）</label><input id="demo-ticket" placeholder="例如 T00040；留空自動挑選" pattern="T[0-9]{5}" autocomplete="off"></div>
+            <div class="form-control"><label for="demo-method">方法</label><select id="demo-method"></select></div>
+            <label class="demo-llm"><input id="demo-llm" type="checkbox"> 另跑本機 LLM（約 15 秒）</label>
+          </div>
+          <div id="demo-info" class="demo-info"></div>
+          <div class="demo-actions"><button id="demo-start" class="button primary" type="submit">執行這個試跑 →</button><button id="demo-start-all" class="button secondary" type="button">全部依序執行（不含 LLM）</button></div>
+        </form>
+      </section>
+      <div id="demo-status" class="message" role="status" aria-live="polite" hidden></div>
+      <section class="panel agent-history"><label for="demo-jobs">本機試跑紀錄</label><select id="demo-jobs"><option value="">尚無試跑紀錄</option></select><button id="demo-refresh" class="button secondary small" type="button">重新整理</button></section>
+      <div id="demo-results"></div>
+      <div id="demo-empty" class="empty panel"><div class="empty-graphic">▷</div><h2>選一個試跑開始</h2><p>結果依 log 的段落分區顯示，並標出 ✓／✗、略過與自動挑選的工單。<br>log 含 history 原文，只保存在本機 helper_tool/reports/demos/。</p></div>
     </section>
   <section id="page-training" class="page" hidden aria-labelledby="training-title">
     <div class="page-heading"><div><span class="eyebrow">MODEL TRAINING</span><h1 id="training-title">訓練、比較，保存每次進步<span>。</span></h1><p>選擇資料與運算環境，追蹤訓練進度，對照相同驗證段的結果。</p></div></div>
